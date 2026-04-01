@@ -1,0 +1,58 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Stores user role and basic info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "role": { "type": "string", "enum": ["lender", "borrower"] },
+        "displayName": { "type": "string" }
+      },
+      "required": ["uid", "email", "role"]
+    },
+    "Loan": {
+      "title": "Loan Record",
+      "description": "Stores loan details and current balance.",
+      "type": "object",
+      "properties": {
+        "lenderId": { "type": "string" },
+        "lenderEmail": { "type": "string" },
+        "borrowerEmail": { "type": "string" },
+        "borrowerName": { "type": "string" },
+        "amount": { "type": "number" },
+        "dailyAmount": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "status": { "type": "string", "enum": ["active", "completed"] }
+      },
+      "required": ["lenderId", "borrowerEmail", "amount", "dailyAmount", "remainingAmount", "createdAt", "status"]
+    },
+    "Payment": {
+      "title": "Daily Payment",
+      "description": "Tracks payment status for a specific day in the 100-day cycle.",
+      "type": "object",
+      "properties": {
+        "day": { "type": "integer" },
+        "isPaid": { "type": "boolean" },
+        "paidAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["day", "isPaid"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles indexed by UID."
+    },
+    "/loans/{loanId}": {
+      "schema": "Loan",
+      "description": "Loan records."
+    },
+    "/loans/{loanId}/payments/{dayId}": {
+      "schema": "Payment",
+      "description": "Payment records for each day of the loan."
+    }
+  }
+}

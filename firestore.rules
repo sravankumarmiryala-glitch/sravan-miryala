@@ -1,0 +1,122 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (auth.uid)
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - role: string (required, 'lender' | 'borrower')
+    //   - displayName: string (required)
+    //
+    // Collection: loans
+    // Document ID: loanId (auto-generated)
+    // Fields:
+    //   - lenderId: string (required)
+    //   - lenderEmail: string (required)
+    //   - borrowerEmail: string (required)
+    //   - borrowerName: string (required)
+    //   - amount: number (required, positive)
+    //   - dailyAmount: number (required, positive)
+    //   - remainingAmount: number (required, non-negative)
+    //   - createdAt: timestamp (required)
+    //   - status: string (required, 'active' | 'completed')
+    //
+    // Collection: loans/{loanId}/payments
+    // Document ID: dayId (string representation of day number)
+    // Fields:
+    //   - day: number (required, 1-100)
+    //   - isPaid: bool (required)
+    //   - paidAt: timestamp (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isLoanLender(loanData) {
+      return isAuthenticated() && request.auth.uid == loanData.lenderId;
+    }
+
+    function isLoanBorrower(loanData) {
+      return isAuthenticated() && request.auth.token.email.lower() == loanData.borrowerEmail.lower();
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "Sravankumarmiryala@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'displayName']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.email is string && data.email == request.auth.token.email &&
+             data.role in ['lender', 'borrower', 'admin'] &&
+             data.displayName is string && data.displayName.size() < 100;
+    }
+
+    function isValidLoan(data) {
+      return data.keys().hasAll(['lenderId', 'lenderEmail', 'borrowerEmail', 'borrowerName', 'amount', 'dailyAmount', 'remainingAmount', 'createdAt', 'status']) &&
+             data.lenderId is string && data.lenderId == request.auth.uid &&
+             data.lenderEmail is string && data.lenderEmail == request.auth.token.email &&
+             data.borrowerEmail is string && data.borrowerEmail.size() < 100 &&
+             data.borrowerName is string && data.borrowerName.size() < 100 &&
+             data.amount is number && data.amount > 0 &&
+             data.dailyAmount is number && data.dailyAmount > 0 &&
+             data.remainingAmount is number && data.remainingAmount >= 0 &&
+             data.status in ['active', 'completed'];
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll(['day', 'isPaid']) &&
+             data.day is int && data.day >= 1 && data.day <= 100 &&
+             data.isPaid is bool;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidUser(request.resource.data);
+    }
+
+    match /loans/{loanId} {
+      allow read: if isLoanLender(resource.data) || isLoanBorrower(resource.data);
+      allow create: if isAuthenticated() && isValidLoan(request.resource.data);
+      allow update: if isLoanLender(resource.data) && isValidLoan(request.resource.data) &&
+                      request.resource.data.lenderId == resource.data.lenderId &&
+                      request.resource.data.amount == resource.data.amount &&
+                      request.resource.data.dailyAmount == resource.data.dailyAmount;
+
+      match /payments/{dayId} {
+        allow read: if isLoanLender(get(/databases/$(database)/documents/loans/$(loanId)).data) || 
+                      isLoanBorrower(get(/databases/$(database)/documents/loans/$(loanId)).data);
+        allow write: if isLoanLender(get(/databases/$(database)/documents/loans/$(loanId)).data) && 
+                       isValidPayment(request.resource.data);
+      }
+    }
+
+    // Connection test path
+    match /test/connection {
+      allow read: if true;
+    }
+  }
+}

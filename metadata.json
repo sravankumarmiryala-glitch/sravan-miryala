@@ -1,0 +1,5 @@
+{
+  "name": "100-Day Finance Tracker",
+  "description": "A real-time loan management system for lenders and borrowers with 100-day payment tracking and 1% daily interest calculation.",
+  "requestFramePermissions": []
+}
